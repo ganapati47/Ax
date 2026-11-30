@@ -727,6 +727,10 @@
     const activeListeners = new Map();
     let listenerCall = null;
 
+    let callStatsTimer = null;
+    let broadcastSilenceTimer = null;
+    let currentLevelDb = -Infinity;
+
     // Load saved TURN URL if any
     const savedTurnUrl = localStorage.getItem('livemic_turn_url') || '';
     turnApiInput.value = savedTurnUrl;
@@ -888,6 +892,7 @@
       const rms = Math.sqrt(sumSquares / timeData.length);
       const db = rms > 0.0001 ? 20 * Math.log10(rms) : -Infinity;
       const pct = Math.min(100, Math.max(0, rms * 250));
+      currentLevelDb = db;
       levelFill.style.width = pct.toFixed(1) + '%';
       levelDb.textContent = isFinite(db) ? `${db.toFixed(1)} dB` : '-∞ dB';
 
@@ -1104,6 +1109,47 @@
       }
     }
 
+    // Detects a mic that is connected but actually sending silence (wrong
+    // device, hardware mute switch, or another app holding the microphone)
+    function startBroadcastSilenceWatch() {
+      stopBroadcastSilenceWatch();
+      let silentTicks = 0;
+      let warned = false;
+
+      broadcastSilenceTimer = setInterval(() => {
+        const track = mediaStream && mediaStream.getAudioTracks()[0];
+        if (!track || track.readyState !== 'live') return;
+
+        if (track.muted) {
+          if (!warned) {
+            warned = true;
+            addLog('⚠️ Mic track is muted — another app or the OS may be holding the microphone.');
+          }
+          return;
+        }
+
+        const silent = !isFinite(currentLevelDb) || currentLevelDb < -70;
+        if (!silent) {
+          silentTicks = 0;
+          warned = false;
+          return;
+        }
+
+        silentTicks++;
+        if (silentTicks === 5 && !warned) {
+          warned = true;
+          addLog('⚠️ Mic is connected but sending no audio (~10s). Check the input level in Windows Sound settings, the mic mute switch, or pick another mic, then click 🔍 Scan Mics.');
+        }
+      }, 2000);
+    }
+
+    function stopBroadcastSilenceWatch() {
+      if (broadcastSilenceTimer) {
+        clearInterval(broadcastSilenceTimer);
+        broadcastSilenceTimer = null;
+      }
+    }
+
     async function startBroadcast() {
       clearError();
       stopBroadcast();
@@ -1134,6 +1180,9 @@
         startVisualizerForStream(mediaStream, true);
         streamInfo.textContent = `Broadcasting: ${track.label || 'Microphone'}`;
         addLog(`Active input track: ${track.label || 'Default Mic'} (${settings.sampleRate || 'auto'} Hz)`);
+        track.addEventListener('mute', () => addLog('⚠️ Mic track muted — another app or the OS may be holding the microphone.'));
+        track.addEventListener('unmute', () => addLog('Mic track active again.'));
+        startBroadcastSilenceWatch();
 
         currentRoomCode = generateRoomCode();
         const fullPeerId = ID_PREFIX + currentRoomCode.toLowerCase();
@@ -1218,6 +1267,7 @@
     }
 
     function stopBroadcast() {
+      stopBroadcastSilenceWatch();
       activeListeners.forEach((call) => {
         try { call.close(); } catch {}
       });
@@ -1275,6 +1325,7 @@
           mediaStream.getTracks().forEach(t => t.stop());
           mediaStream = newStream;
           startVisualizerForStream(mediaStream, true);
+          startBroadcastSilenceWatch();
           streamInfo.textContent = `Broadcasting: ${newTrack.label || 'Microphone'}`;
           addLog(`Switched microphone to: ${newTrack.label || 'Default Mic'}`);
         } catch (err) {
@@ -1300,6 +1351,112 @@
       return dst.stream;
     }
 
+    // ==================== PLAYBACK & MEDIA DIAGNOSTICS ====================
+    function showPlayButton() {
+      unmuteBtn.style.display = 'inline-flex';
+    }
+
+    function hidePlayButton() {
+      unmuteBtn.style.display = 'none';
+    }
+
+    // Mobile browsers routinely block autoplay of remote WebRTC audio until the
+    // user taps. Make playback idempotent and always surface the Play button.
+    async function ensurePlayback() {
+      if (!remoteAudio.srcObject) return;
+      if (!remoteAudio.paused && remoteAudio.readyState >= 2) {
+        hidePlayButton();
+        return;
+      }
+      try {
+        if (dummyAudioCtx && dummyAudioCtx.state === 'suspended') {
+          await dummyAudioCtx.resume().catch(() => {});
+        }
+        remoteAudio.muted = false;
+        remoteAudio.volume = parseFloat(remoteVolumeSlider.value);
+        const p = remoteAudio.play();
+        if (p !== undefined) await p;
+        hidePlayButton();
+        addLog('Playback active.');
+      } catch (err) {
+        showPlayButton();
+        addLog(`Playback blocked (${err.name || 'Error'}) — tap "🔊 Tap to Play Audio".`);
+      }
+    }
+
+    remoteAudio.addEventListener('playing', hidePlayButton);
+    remoteAudio.addEventListener('pause', () => {
+      if (remoteAudio.srcObject) showPlayButton();
+    });
+
+    // Watches WebRTC stats so the log shows which direction (if any) is broken
+    function startCallStats(pc) {
+      stopCallStats();
+      let lastRecv = 0;
+      let recvSamples = 0;
+      let silentSamples = 0;
+      let tick = 0;
+
+      callStatsTimer = setInterval(async () => {
+        if (!pc || pc.connectionState === 'closed') {
+          stopCallStats();
+          return;
+        }
+        try {
+          const report = await pc.getStats();
+          let recv = 0;
+          let sent = 0;
+          report.forEach(r => {
+            const isAudio = r.kind === 'audio' || r.mediaType === 'audio';
+            if (!isAudio) return;
+            if (r.type === 'inbound-rtp') recv += r.bytesReceived || 0;
+            if (r.type === 'outbound-rtp') sent += r.bytesSent || 0;
+          });
+
+          tick++;
+          recvSamples++;
+
+          if (tick % 3 === 1) {
+            addLog(`Media: sent ${(sent / 1024).toFixed(1)} kB · received ${(recv / 1024).toFixed(1)} kB (ICE: ${pc.iceConnectionState})`);
+          }
+
+          const delta = recv - lastRecv;
+          lastRecv = recv;
+
+          if (recv === 0 && recvSamples >= 4) {
+            silentSamples++;
+            if (silentSamples === 1) {
+              showError('Connected, but no audio data is arriving from the computer. Check that the PC shows a moving level meter, then Stop and Start the broadcast again.');
+              logDetails.open = true;
+            }
+          } else if (delta === 0 && recv > 0) {
+            silentSamples++;
+            if (silentSamples === 4) {
+              showError('Audio stream stalled (no data for ~10s). Check the network between PC and phone, then stop and start the broadcast.');
+              logDetails.open = true;
+            }
+          } else if (silentSamples > 0) {
+            // Audio recovered — drop the stall warning we raised
+            silentSamples = 0;
+            const msg = errorBox.textContent;
+            if (msg.startsWith('Connected, but no audio') || msg.startsWith('Audio stream stalled')) {
+              clearError();
+              addLog('Audio data is flowing again.');
+            }
+          } else {
+            silentSamples = 0;
+          }
+        } catch {}
+      }, 2500);
+    }
+
+    function stopCallStats() {
+      if (callStatsTimer) {
+        clearInterval(callStatsTimer);
+        callStatsTimer = null;
+      }
+    }
+
     async function connectListener() {
       clearError();
       disconnectListener();
@@ -1319,7 +1476,7 @@
       setStatus('connecting', 'Connecting...');
       connectBtn.disabled = true;
       disconnectBtn.disabled = false;
-      unmuteBtn.style.display = 'none';
+      hidePlayButton();
 
       let silentStream;
       try {
@@ -1373,23 +1530,30 @@
           }
           addLog('Audio stream received! Starting playback...');
 
+          const audioTrack = remoteStream.getAudioTracks()[0];
+          if (!audioTrack) {
+            showError('Stream arrived but contains no audio track. Restart the broadcast on the computer.');
+            return;
+          }
+          audioTrack.addEventListener('mute', () => addLog('⚠️ Remote mic track muted — no data from the PC.'));
+          audioTrack.addEventListener('unmute', () => addLog('Remote mic track restored.'));
+          audioTrack.addEventListener('ended', () => showError('The broadcaster stopped sending audio.'));
+
           remoteAudio.srcObject = remoteStream;
+          remoteAudio.muted = false;
           remoteAudio.volume = parseFloat(remoteVolumeSlider.value);
 
-          const playPromise = remoteAudio.play();
-          if (playPromise !== undefined) {
-            playPromise.then(() => {
-              unmuteBtn.style.display = 'none';
-              addLog('Playback active.');
-            }).catch(() => {
-              addLog('Autoplay blocked by mobile browser — showing Play button.');
-              unmuteBtn.style.display = 'inline-flex';
-            });
-          }
+          // Try immediately, then again once the element has data (autoplay policies)
+          ensurePlayback();
+          remoteAudio.addEventListener('canplay', ensurePlayback, { once: true });
 
           try {
             startVisualizerForStream(remoteStream, false);
           } catch {}
+
+          if (listenerCall && listenerCall.peerConnection) {
+            startCallStats(listenerCall.peerConnection);
+          }
 
           setStatus('live', 'Listening Live');
           streamInfo.textContent = `Connected to Room: ${rawCode}`;
@@ -1434,8 +1598,10 @@
         dummyAudioCtx = null;
       }
 
+      stopCallStats();
+      try { remoteAudio.pause(); } catch {}
       remoteAudio.srcObject = null;
-      unmuteBtn.style.display = 'none';
+      hidePlayButton();
       stopVisualizer();
       streamInfo.textContent = 'Not streaming';
       connectBtn.disabled = false;
@@ -1444,13 +1610,7 @@
     }
 
     unmuteBtn.addEventListener('click', () => {
-      remoteAudio.volume = parseFloat(remoteVolumeSlider.value);
-      remoteAudio.play().then(() => {
-        unmuteBtn.style.display = 'none';
-        addLog('Audio playback started manually.');
-      }).catch((err) => {
-        showError('Could not start audio: ' + err.message);
-      });
+      ensurePlayback().catch(() => {});
     });
 
     connectBtn.addEventListener('click', connectListener);
