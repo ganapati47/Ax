@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Mic Audio Stream (PC → Phone)</title>
+  <!-- PeerJS for WebRTC peer-to-peer audio streaming -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- QRCode.js for instant phone scanning -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --panel: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --success: #22c55e;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 680px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-badge.live {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--success);
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    .status-badge.live .status-dot {
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+      animation: pulse 1.5s infinite;
+    }
+
+    .status-badge.connecting {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--warning);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+
+    .status-badge.connecting .status-dot {
+      background: var(--warning);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(1.2); }
+    }
+
+    /* Mode Switcher Tabs */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--panel);
+      padding: 6px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    .section {
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 7px;
+      font-weight: 500;
+    }
+
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    select, input[type="text"] {
+      flex: 1;
+      min-width: 180px;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    select:focus, input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0f172a;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      color: white;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--danger-hover);
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: var(--text);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #475569;
+    }
+
+    /* Room Share Box */
+    .share-box {
+      display: none;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+
+    .share-grid {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    #qrCodeBox {
+      background: #ffffff;
+      padding: 8px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .share-details {
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .room-code-display {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--accent);
+      margin: 4px 0 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .listener-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--success);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      margin-bottom: 10px;
+    }
+
+    .visualizer-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 18px;
+    }
+
+    .visualizer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mode-toggle {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mode-btn {
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+
+    canvas {
+      width: 100%;
+      height: 120px;
+      display: block;
+      border-radius: 8px;
+    }
+
+    .meter-wrap {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .meter-bar-bg {
+      flex: 1;
+      height: 8px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .meter-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e 0%, #f59e0b 75%, #ef4444 100%);
+      transition: width 0.05s linear;
+    }
+
+    .meter-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-width: 48px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 540px) {
+      .controls-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .control-card {
+      background: rgba(11, 18, 32, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .checkbox-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--text);
+      cursor: pointer;
+      margin-bottom: 0;
+    }
+
+    .checkbox-item input {
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .actions button {
+      flex: 1;
+      min-width: 140px;
+    }
+
+    .error-box {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+
+    .notice {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      line-height: 1.45;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fde68a;
+    }
+
+    audio#remoteAudio {
+      width: 100%;
+      margin-top: 12px;
+      height: 40px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎙️ Live Mic Streamer</h1>
+      <div id="statusBadge" class="status-badge">
+        <span class="status-dot"></span>
+        <span id="statusText">Idle</span>
+      </div>
+    </header>
+
+    <!-- Mode Tabs -->
+    <div class="tabs">
+      <button id="tabBroadcast" class="tab-btn active">💻 Broadcast (Computer)</button>
+      <button id="tabListen" class="tab-btn">📱 Listen (Phone)</button>
+    </div>
+
+    <!-- ==================== BROADCAST PANEL ==================== -->
+    <div id="broadcastPanel" class="tab-panel active">
+      <div class="section">
+        <label for="micSelect">Available Microphones</label>
+        <div class="row">
+          <select id="micSelect">
+            <option value="">Default Microphone</option>
+          </select>
+          <button id="refreshBtn" class="btn-secondary" title="Refresh microphones">↻ Refresh</button>
+        </div>
+      </div>
+
+      <!-- Shareable Room Code & QR -->
+      <div id="shareBox" class="share-box">
+        <div class="share-grid">
+          <div id="qrCodeBox"></div>
+          <div class="share-details">
+            <div class="listener-pill">
+              🎧 Connected Phones: <strong id="listenerCount">0</strong>
+            </div>
+            <div style="font-size:0.8rem; color:var(--muted);">Room Code (enter on phone or scan QR):</div>
+            <div id="roomCodeDisplay" class="room-code-display">------</div>
+            <div class="row">
+              <button id="copyLinkBtn" class="btn-secondary" style="font-size:0.82rem; padding:8px 12px;">📋 Copy Phone Link</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-grid">
+        <div class="control-card">
+          <label for="localVolumeSlider">Local Monitor (Optional)</label>
+          <div class="slider-row">
+            <input type="range" id="localVolumeSlider" min="0" max="1.5" step="0.01" value="0.7" />
+            <span id="localVolumeVal" style="font-size:0.84rem; min-width:36px; text-align:right;">70%</span>
+          </div>
+          <label class="checkbox-item" style="margin-top:10px;">
+            <input type="checkbox" id="localMonitorToggle" />
+            Hear mic on this computer
+          </label>
+        </div>
+
+        <div class="control-card">
+          <label>Mic Audio Processing</label>
+          <div class="checkbox-group">
+            <label class="checkbox-item">
+              <input type="checkbox" id="echoCancel" checked />
+              Echo Cancellation
+            </label>
+            <label class="checkbox-item">
+              <input type="checkbox" id="noiseSuppress" checked />
+              Noise Suppression
+            </label>
+            <label class="checkbox-item">
+              <input type="checkbox" id="autoGain" checked />
+              Auto Gain Control
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="startBroadcastBtn" class="btn-primary">▶ Start Broadcasting</button>
+        <button id="stopBroadcastBtn" class="btn-danger" disabled>■ Stop Broadcast</button>
+      </div>
+    </div>
+
+    <!-- ==================== LISTEN PANEL ==================== -->
+    <div id="listenPanel" class="tab-panel">
+      <div class="section">
+        <label for="roomInput">Enter Room Code from Computer</label>
+        <div class="row">
+          <input type="text" id="roomInput" placeholder="e.g. MIC-4829" autocomplete="off" autocapitalize="characters" />
+          <button id="connectBtn" class="btn-primary">🎧 Connect & Listen</button>
+          <button id="disconnectBtn" class="btn-danger" disabled>■ Disconnect</button>
+        </div>
+      </div>
+
+      <div class="control-card" style="margin-bottom:18px;">
+        <label for="remoteVolumeSlider">Phone Playback Volume</label>
+        <div class="slider-row">
+          <input type="range" id="remoteVolumeSlider" min="0" max="1" step="0.01" value="1" />
+          <span id="remoteVolumeVal" style="font-size:0.84rem; min-width:36px; text-align:right;">100%</span>
+        </div>
+        <audio id="remoteAudio" controls autoplay playsinline></audio>
+      </div>
+    </div>
+
+    <!-- ==================== SHARED VISUALIZER ==================== -->
+    <div class="visualizer-box" style="margin-top:18px;">
+      <div class="visualizer-header">
+        <span id="streamInfo">Not streaming</span>
+        <div class="mode-toggle">
+          <button id="waveModeBtn" class="mode-btn active">Waveform</button>
+          <button id="freqModeBtn" class="mode-btn">Spectrum</button>
+        </div>
+      </div>
+      <canvas id="visualizer"></canvas>
+      <div class="meter-wrap">
+        <div class="meter-bar-bg">
+          <div id="levelFill" class="meter-bar-fill"></div>
+        </div>
+        <span id="levelDb" class="meter-label">-∞ dB</span>
+      </div>
+    </div>
+
+    <div id="errorBox" class="error-box"></div>
+
+    <div class="notice">
+      <strong>How to use on GitHub Pages:</strong> Open this page on your computer, click <em>Start Broadcasting</em>, then scan the QR code (or enter the Room Code) on your phone. Audio streams directly peer-to-peer over WebRTC.
+    </div>
+  </div>
+
+  <script>
+    // UI Elements
+    const tabBroadcast = document.getElementById('tabBroadcast');
+    const tabListen = document.getElementById('tabListen');
+    const broadcastPanel = document.getElementById('broadcastPanel');
+    const listenPanel = document.getElementById('listenPanel');
+
+    const statusBadge = document.getElementById('statusBadge');
+    const statusText = document.getElementById('statusText');
+    const streamInfo = document.getElementById('streamInfo');
+    const errorBox = document.getElementById('errorBox');
+
+    const micSelect = document.getElementById('micSelect');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const startBroadcastBtn = document.getElementById('startBroadcastBtn');
+    const stopBroadcastBtn = document.getElementById('stopBroadcastBtn');
+    const shareBox = document.getElementById('shareBox');
+    const qrCodeBox = document.getElementById('qrCodeBox');
+    const roomCodeDisplay = document.getElementById('roomCodeDisplay');
+    const listenerCountEl = document.getElementById('listenerCount');
+    const copyLinkBtn = document.getElementById('copyLinkBtn');
+
+    const localVolumeSlider = document.getElementById('localVolumeSlider');
+    const localVolumeVal = document.getElementById('localVolumeVal');
+    const localMonitorToggle = document.getElementById('localMonitorToggle');
+    const echoCancel = document.getElementById('echoCancel');
+    const noiseSuppress = document.getElementById('noiseSuppress');
+    const autoGain = document.getElementById('autoGain');
+
+    const roomInput = document.getElementById('roomInput');
+    const connectBtn = document.getElementById('connectBtn');
+    const disconnectBtn = document.getElementById('disconnectBtn');
+    const remoteVolumeSlider = document.getElementById('remoteVolumeSlider');
+    const remoteVolumeVal = document.getElementById('remoteVolumeVal');
+    const remoteAudio = document.getElementById('remoteAudio');
+
+    const canvas = document.getElementById('visualizer');
+    const ctx = canvas.getContext('2d');
+    const levelFill = document.getElementById('levelFill');
+    const levelDb = document.getElementById('levelDb');
+    const waveModeBtn = document.getElementById('waveModeBtn');
+    const freqModeBtn = document.getElementById('freqModeBtn');
+
+    // PeerJS Configuration with public STUN servers for NAT traversal
+    const PEER_CONFIG = {
+      debug: 1,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' }
+        ]
+      }
+    };
+
+    const ID_PREFIX = 'livemic-ghp-';
+
+    // State
+    let activeTab = 'broadcast';
+    let peer = null;
+    let mediaStream = null;
+    let audioCtx = null;
+    let analyserNode = null;
+    let localGainNode = null;
+    let animationId = null;
+    let visualMode = 'waveform';
+
+    // Broadcaster state
+    let currentRoomCode = '';
+    const activeListeners = new Map(); // peerId -> { conn, call }
+
+    // Listener state
+    let listenerConn = null;
+    let listenerCall = null;
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.style.display = 'block';
+    }
+
+    function clearError() {
+      errorBox.textContent = '';
+      errorBox.style.display = 'none';
+    }
+
+    function setStatus(state, text) {
+      statusBadge.classList.remove('live', 'connecting');
+      if (state === 'live') statusBadge.classList.add('live');
+      if (state === 'connecting') statusBadge.classList.add('connecting');
+      statusText.textContent = text;
+    }
+
+    function switchTab(tab) {
+      if (tab === activeTab) return;
+      stopBroadcast();
+      disconnectListener();
+      activeTab = tab;
+
+      tabBroadcast.classList.toggle('active', tab === 'broadcast');
+      tabListen.classList.toggle('active', tab === 'listen');
+      broadcastPanel.classList.toggle('active', tab === 'broadcast');
+      listenPanel.classList.toggle('active', tab === 'listen');
+      clearError();
+    }
+
+    tabBroadcast.addEventListener('click', () => switchTab('broadcast'));
+    tabListen.addEventListener('click', () => switchTab('listen'));
+
+    // ==================== VISUALIZER ====================
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function clearCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, rect.height / 2);
+      ctx.lineTo(rect.width, rect.height / 2);
+      ctx.stroke();
+      levelFill.style.width = '0%';
+      levelDb.textContent = '-∞ dB';
+    }
+
+    function startVisualizerForStream(stream, connectToLocalSpeakers = false) {
+      stopVisualizer();
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContextClass();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+
+      const sourceNode = audioCtx.createMediaStreamSource(stream);
+      analyserNode = audioCtx.createAnalyser();
+      analyserNode.fftSize = 2048;
+      analyserNode.smoothingTimeConstant = 0.8;
+
+      sourceNode.connect(analyserNode);
+
+      if (connectToLocalSpeakers) {
+        localGainNode = audioCtx.createGain();
+        localGainNode.gain.value = localMonitorToggle.checked ? parseFloat(localVolumeSlider.value) : 0;
+        analyserNode.connect(localGainNode);
+        localGainNode.connect(audioCtx.destination);
+      }
+
+      drawVisualizer();
+    }
+
+    function stopVisualizer() {
+      if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+      }
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+      analyserNode = null;
+      localGainNode = null;
+      clearCanvas();
+    }
+
+    function drawVisualizer() {
+      if (!analyserNode) return;
+      const rect = canvas.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+
+      const timeData = new Uint8Array(analyserNode.fftSize);
+      analyserNode.getByteTimeDomainData(timeData);
+
+      let sumSquares = 0;
+      for (let i = 0; i < timeData.length; i++) {
+        const normalized = (timeData[i] - 128) / 128;
+        sumSquares += normalized * normalized;
+      }
+      const rms = Math.sqrt(sumSquares / timeData.length);
+      const db = rms > 0.0001 ? 20 * Math.log10(rms) : -Infinity;
+      const pct = Math.min(100, Math.max(0, rms * 250));
+      levelFill.style.width = pct.toFixed(1) + '%';
+      levelDb.textContent = isFinite(db) ? `${db.toFixed(1)} dB` : '-∞ dB';
+
+      ctx.clearRect(0, 0, width, height);
+
+      if (visualMode === 'waveform') {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.beginPath();
+        const sliceWidth = width / timeData.length;
+        let x = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const v = timeData[i] / 128.0;
+          const y = (v * height) / 2;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+          x += sliceWidth;
+        }
+        ctx.lineTo(width, height / 2);
+        ctx.stroke();
+      } else {
+        const freqData = new Uint8Array(analyserNode.frequencyBinCount);
+        analyserNode.getByteFrequencyData(freqData);
+        const barCount = 56;
+        const step = Math.floor(freqData.length / barCount);
+        const barWidth = (width / barCount) - 2;
+
+        for (let i = 0; i < barCount; i++) {
+          const value = freqData[i * step];
+          const barHeight = (value / 255) * height;
+          const x = i * (barWidth + 2);
+          const y = height - barHeight;
+          const grad = ctx.createLinearGradient(0, height, 0, 0);
+          grad.addColorStop(0, '#0ea5e9');
+          grad.addColorStop(0.7, '#38bdf8');
+          grad.addColorStop(1, '#22c55e');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, barWidth, barHeight);
+        }
+      }
+
+      animationId = requestAnimationFrame(drawVisualizer);
+    }
+
+    waveModeBtn.addEventListener('click', () => {
+      visualMode = 'waveform';
+      waveModeBtn.classList.add('active');
+      freqModeBtn.classList.remove('active');
+    });
+
+    freqModeBtn.addEventListener('click', () => {
+      visualMode = 'spectrum';
+      freqModeBtn.classList.add('active');
+      waveModeBtn.classList.remove('active');
+    });
+
+    // ==================== BROADCAST (COMPUTER) ====================
+    function generateRoomCode() {
+      const num = Math.floor(1000 + Math.random() * 9000);
+      return `MIC-${num}`;
+    }
+
+    function getShareUrl(code) {
+      const url = new URL(window.location.href);
+      url.search = `?room=${encodeURIComponent(code)}`;
+      return url.toString();
+    }
+
+    function updateListenerCount() {
+      listenerCountEl.textContent = activeListeners.size;
+    }
+
+    async function loadMicrophones() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const audioInputs = devices.filter(d => d.kind === 'audioinput');
+        const prev = micSelect.value;
+
+        micSelect.innerHTML = '';
+        if (audioInputs.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'No microphones found';
+          micSelect.appendChild(opt);
+          return;
+        }
+
+        audioInputs.forEach((d, idx) => {
+          const opt = document.createElement('option');
+          opt.value = d.deviceId;
+          opt.textContent = d.label || `Microphone ${idx + 1}`;
+          micSelect.appendChild(opt);
+        });
+
+        if ([...micSelect.options].some(o => o.value === prev)) {
+          micSelect.value = prev;
+        }
+      } catch (err) {
+        showError('Could not list microphones: ' + err.message);
+      }
+    }
+
+    function updateLocalMonitorGain() {
+      const vol = parseFloat(localVolumeSlider.value);
+      localVolumeVal.textContent = Math.round(vol * 100) + '%';
+      if (localGainNode && audioCtx) {
+        localGainNode.gain.setTargetAtTime(localMonitorToggle.checked ? vol : 0, audioCtx.currentTime, 0.02);
+      }
+    }
+
+    async function startBroadcast() {
+      clearError();
+      stopBroadcast();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showError('Microphone access requires HTTPS (like GitHub Pages) or localhost.');
+        return;
+      }
+
+      if (typeof Peer === 'undefined') {
+        showError('PeerJS failed to load. Check your internet connection.');
+        return;
+      }
+
+      setStatus('connecting', 'Starting...');
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            deviceId: micSelect.value ? { exact: micSelect.value } : undefined,
+            echoCancellation: echoCancel.checked,
+            noiseSuppression: noiseSuppress.checked,
+            autoGainControl: autoGain.checked
+          },
+          video: false
+        });
+        await loadMicrophones();
+
+        startVisualizerForStream(mediaStream, true);
+
+        const track = mediaStream.getAudioTracks()[0];
+        streamInfo.textContent = `Broadcasting: ${track.label || 'Microphone'}`;
+
+        currentRoomCode = generateRoomCode();
+        const fullPeerId = ID_PREFIX + currentRoomCode.toLowerCase();
+
+        peer = new Peer(fullPeerId, PEER_CONFIG);
+
+        peer.on('open', () => {
+          setStatus('live', 'Broadcasting');
+          startBroadcastBtn.disabled = true;
+          stopBroadcastBtn.disabled = false;
+
+          roomCodeDisplay.textContent = currentRoomCode;
+          shareBox.style.display = 'block';
+
+          // Render QR code
+          qrCodeBox.innerHTML = '';
+          if (typeof QRCode !== 'undefined') {
+            new QRCode(qrCodeBox, {
+              text: getShareUrl(currentRoomCode),
+              width: 112,
+              height: 112,
+              colorDark: '#0f172a',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          }
+        });
+
+        // When a phone connects via data channel, immediately send it our live mic stream
+        peer.on('connection', (conn) => {
+          conn.on('open', () => {
+            if (!mediaStream) return;
+            const call = peer.call(conn.peer, mediaStream);
+            activeListeners.set(conn.peer, { conn, call });
+            updateListenerCount();
+
+            const cleanup = () => {
+              activeListeners.delete(conn.peer);
+              updateListenerCount();
+            };
+
+            conn.on('close', cleanup);
+            conn.on('error', cleanup);
+            if (call) {
+              call.on('close', cleanup);
+              call.on('error', cleanup);
+            }
+          });
+        });
+
+        peer.on('error', (err) => {
+          showError('Signaling error: ' + err.message);
+          if (err.type === 'unavailable-id') {
+            stopBroadcast();
+          }
+        });
+
+        peer.on('disconnected', () => {
+          if (peer && !peer.destroyed) {
+            setStatus('connecting', 'Reconnecting...');
+            peer.reconnect();
+          }
+        });
+
+      } catch (err) {
+        showError('Could not access microphone: ' + err.message);
+        stopBroadcast();
+      }
+    }
+
+    function stopBroadcast() {
+      activeListeners.forEach(({ conn, call }) => {
+        try { if (call) call.close(); } catch {}
+        try { if (conn) conn.close(); } catch {}
+      });
+      activeListeners.clear();
+      updateListenerCount();
+
+      if (peer) {
+        try { peer.destroy(); } catch {}
+        peer = null;
+      }
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+
+      stopVisualizer();
+      shareBox.style.display = 'none';
+      streamInfo.textContent = 'Not streaming';
+      startBroadcastBtn.disabled = false;
+      stopBroadcastBtn.disabled = true;
+      setStatus('idle', 'Idle');
+    }
+
+    copyLinkBtn.addEventListener('click', async () => {
+      const link = getShareUrl(currentRoomCode);
+      try {
+        await navigator.clipboard.writeText(link);
+        const orig = copyLinkBtn.textContent;
+        copyLinkBtn.textContent = '✅ Link Copied!';
+        setTimeout(() => copyLinkBtn.textContent = orig, 2000);
+      } catch {
+        prompt('Copy this link and open it on your phone:', link);
+      }
+    });
+
+    startBroadcastBtn.addEventListener('click', startBroadcast);
+    stopBroadcastBtn.addEventListener('click', stopBroadcast);
+    refreshBtn.addEventListener('click', loadMicrophones);
+    localVolumeSlider.addEventListener('input', updateLocalMonitorGain);
+    localMonitorToggle.addEventListener('change', updateLocalMonitorGain);
+
+    // If mic settings change mid-broadcast, replace the live audio track seamlessly
+    [micSelect, echoCancel, noiseSuppress, autoGain].forEach(el => {
+      el.addEventListener('change', async () => {
+        if (!mediaStream || !peer) return;
+        try {
+          const newStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              deviceId: micSelect.value ? { exact: micSelect.value } : undefined,
+              echoCancellation: echoCancel.checked,
+              noiseSuppression: noiseSuppress.checked,
+              autoGainControl: autoGain.checked
+            },
+            video: false
+          });
+          const newTrack = newStream.getAudioTracks()[0];
+          // Replace track for all connected phones
+          activeListeners.forEach(({ call }) => {
+            if (call && call.peerConnection) {
+              const sender = call.peerConnection.getSenders().find(s => s.track && s.track.kind === 'audio');
+              if (sender) sender.replaceTrack(newTrack);
+            }
+          });
+          mediaStream.getTracks().forEach(t => t.stop());
+          mediaStream = newStream;
+          startVisualizerForStream(mediaStream, true);
+          streamInfo.textContent = `Broadcasting: ${newTrack.label || 'Microphone'}`;
+        } catch (err) {
+          showError('Failed to switch microphone: ' + err.message);
+        }
+      });
+    });
+
+    // ==================== LISTEN (PHONE) ====================
+    function connectListener() {
+      clearError();
+      disconnectListener();
+
+      const rawCode = roomInput.value.trim().toUpperCase();
+      if (!rawCode) {
+        showError('Please enter the Room Code shown on your computer.');
+        return;
+      }
+
+      if (typeof Peer === 'undefined') {
+        showError('PeerJS failed to load. Check your internet connection.');
+        return;
+      }
+
+      setStatus('connecting', 'Connecting...');
+      connectBtn.disabled = true;
+      disconnectBtn.disabled = false;
+
+      // Unlock mobile audio element inside user click gesture
+      remoteAudio.volume = parseFloat(remoteVolumeSlider.value);
+      remoteAudio.play().catch(() => {});
+
+      const targetPeerId = ID_PREFIX + rawCode.toLowerCase();
+      peer = new Peer(PEER_CONFIG);
+
+      peer.on('open', () => {
+        // Connect via data channel to ask broadcaster to call us with audio
+        listenerConn = peer.connect(targetPeerId, { reliable: true });
+
+        listenerConn.on('close', () => {
+          showError('Broadcaster stopped the stream or disconnected.');
+          disconnectListener();
+        });
+
+        listenerConn.on('error', (err) => {
+          showError('Connection error: ' + err.message);
+          disconnectListener();
+        });
+      });
+
+      // Receive the one-way audio call from the computer (no mic permission needed!)
+      peer.on('call', (call) => {
+        listenerCall = call;
+        call.answer(); // Receive-only
+
+        call.on('stream', (remoteStream) => {
+          remoteAudio.srcObject = remoteStream;
+          remoteAudio.volume = parseFloat(remoteVolumeSlider.value);
+          remoteAudio.play().catch(() => {
+            showError('Tap the Play button on the audio player above to hear the stream.');
+          });
+
+          // Visualize remote stream (do not double-route to AudioContext destination)
+          try {
+            startVisualizerForStream(remoteStream, false);
+          } catch {}
+
+          setStatus('live', 'Listening Live');
+          streamInfo.textContent = `Connected to Room: ${rawCode}`;
+        });
+
+        call.on('close', () => {
+          disconnectListener();
+        });
+
+        call.on('error', (err) => {
+          showError('Audio stream error: ' + err.message);
+          disconnectListener();
+        });
+      });
+
+      peer.on('error', (err) => {
+        if (err.type === 'peer-unavailable') {
+          showError(`Room "${rawCode}" not found. Make sure your computer is actively broadcasting.`);
+        } else {
+          showError('Connection failed: ' + err.message);
+        }
+        disconnectListener();
+      });
+    }
+
+    function disconnectListener() {
+      if (listenerCall) {
+        try { listenerCall.close(); } catch {}
+        listenerCall = null;
+      }
+      if (listenerConn) {
+        try { listenerConn.close(); } catch {}
+        listenerConn = null;
+      }
+      if (peer) {
+        try { peer.destroy(); } catch {}
+        peer = null;
+      }
+
+      remoteAudio.srcObject = null;
+      stopVisualizer();
+      streamInfo.textContent = 'Not streaming';
+      connectBtn.disabled = false;
+      disconnectBtn.disabled = true;
+      setStatus('idle', 'Idle');
+    }
+
+    connectBtn.addEventListener('click', connectListener);
+    disconnectBtn.addEventListener('click', disconnectListener);
+
+    remoteVolumeSlider.addEventListener('input', () => {
+      const vol = parseFloat(remoteVolumeSlider.value);
+      remoteVolumeVal.textContent = Math.round(vol * 100) + '%';
+      remoteAudio.volume = vol;
+    });
+
+    // ==================== INIT ====================
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', loadMicrophones);
+    }
+
+    clearCanvas();
+    loadMicrophones();
+
+    // Auto-switch to Listen tab if opened via QR code / ?room= link
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam) {
+      switchTab('listen');
+      roomInput.value = roomParam.toUpperCase();
+    }
+  </script>
+</body>
+</html>
