@@ -730,6 +730,7 @@
     let callStatsTimer = null;
     let broadcastSilenceTimer = null;
     let currentLevelDb = -Infinity;
+    const broadcastStatsTimers = new Map();
 
     // Load saved TURN URL if any
     const savedTurnUrl = localStorage.getItem('livemic_turn_url') || '';
@@ -1220,12 +1221,15 @@
           updateListenerCount();
 
           const cleanup = () => {
+            stopBroadcastStats(call.peerConnection);
             if (activeListeners.has(call.peer)) {
               activeListeners.delete(call.peer);
               updateListenerCount();
               addLog(`Phone disconnected (${call.peer.slice(0, 8)}...).`);
             }
           };
+
+          startBroadcastStats(call.peerConnection);
 
           call.on('close', cleanup);
           call.on('error', (err) => {
@@ -1267,6 +1271,7 @@
     }
 
     function stopBroadcast() {
+      stopBroadcastStats();
       stopBroadcastSilenceWatch();
       activeListeners.forEach((call) => {
         try { call.close(); } catch {}
@@ -1426,7 +1431,7 @@
           if (recv === 0 && recvSamples >= 4) {
             silentSamples++;
             if (silentSamples === 1) {
-              showError('Connected, but no audio data is arriving from the computer. Check that the PC shows a moving level meter, then Stop and Start the broadcast again.');
+              showError('Connected, but no audio data is arriving from the computer. If the PC\'s level meter IS moving, its firewall is blocking incoming UDP — allow your browser in Windows Firewall (Settings → Privacy → Firewall → Allow an app), then Stop and Start the broadcast.');
               logDetails.open = true;
             }
           } else if (delta === 0 && recv > 0) {
@@ -1454,6 +1459,49 @@
       if (callStatsTimer) {
         clearInterval(callStatsTimer);
         callStatsTimer = null;
+      }
+    }
+
+    // Broadcaster-side counter. If the PC logs "sent > 0 kB" while the phone
+    // logs "received 0.0 kB", the media path is being blocked one-way
+    // (Windows Firewall on the PC, or the phone's network).
+    function startBroadcastStats(pc) {
+      if (!pc || broadcastStatsTimers.has(pc)) return;
+      let tick = 0;
+      const timer = setInterval(async () => {
+        if (pc.connectionState === 'closed') {
+          stopBroadcastStats(pc);
+          return;
+        }
+        try {
+          const report = await pc.getStats();
+          let recv = 0;
+          let sent = 0;
+          report.forEach(r => {
+            const isAudio = r.kind === 'audio' || r.mediaType === 'audio';
+            if (!isAudio) return;
+            if (r.type === 'outbound-rtp') sent += r.bytesSent || 0;
+            if (r.type === 'inbound-rtp') recv += r.bytesReceived || 0;
+          });
+          tick++;
+          if (tick % 3 === 1) {
+            addLog(`Media out: sent ${(sent / 1024).toFixed(1)} kB · phone sent back ${(recv / 1024).toFixed(1)} kB (ICE: ${pc.iceConnectionState})`);
+          }
+        } catch {}
+      }, 2500);
+      broadcastStatsTimers.set(pc, timer);
+    }
+
+    function stopBroadcastStats(pc) {
+      if (!pc) {
+        broadcastStatsTimers.forEach(t => clearInterval(t));
+        broadcastStatsTimers.clear();
+        return;
+      }
+      const timer = broadcastStatsTimers.get(pc);
+      if (timer) {
+        clearInterval(timer);
+        broadcastStatsTimers.delete(pc);
       }
     }
 
