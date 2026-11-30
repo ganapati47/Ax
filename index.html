@@ -185,6 +185,13 @@
       border-color: var(--accent);
     }
 
+    .mic-hint {
+      font-size: 0.77rem;
+      color: var(--muted);
+      margin-top: 7px;
+      line-height: 1.4;
+    }
+
     button {
       border: none;
       border-radius: 10px;
@@ -516,13 +523,16 @@
     <!-- ==================== BROADCAST PANEL ==================== -->
     <div id="broadcastPanel" class="tab-panel active">
       <div class="section">
-        <label for="micSelect">Available Microphones</label>
+        <label for="micSelect">Available Microphones (including Bluetooth)</label>
         <div class="row">
           <select id="micSelect">
             <option value="">Default Microphone</option>
           </select>
-          <button id="refreshBtn" class="btn-secondary">↻ Refresh</button>
+          <button id="refreshBtn" class="btn-secondary" title="Unlock & scan for Bluetooth / USB mics">🔍 Scan Mics</button>
         </div>
+        <p id="micHint" class="mic-hint">
+          Using a Bluetooth mic? Click <strong>🔍 Scan Mics</strong> first to wake up and reveal Bluetooth headsets.
+        </p>
       </div>
 
       <div id="shareBox" class="share-box">
@@ -658,6 +668,7 @@
     const logDetails = document.getElementById('logDetails');
 
     const micSelect = document.getElementById('micSelect');
+    const micHint = document.getElementById('micHint');
     const refreshBtn = document.getElementById('refreshBtn');
     const startBroadcastBtn = document.getElementById('startBroadcastBtn');
     const stopBroadcastBtn = document.getElementById('stopBroadcastBtn');
@@ -710,9 +721,10 @@
     let animationId = null;
     let visualMode = 'waveform';
     let connectTimeout = null;
+    let deviceChangeTimer = null;
 
     let currentRoomCode = '';
-    const activeListeners = new Map(); // peerId -> MediaConnection
+    const activeListeners = new Map();
     let listenerCall = null;
 
     // Load saved TURN URL if any
@@ -932,6 +944,134 @@
       waveModeBtn.classList.remove('active');
     });
 
+    // ==================== MICROPHONE & BLUETOOTH DETECTION ====================
+    function isBluetoothName(label) {
+      return /bluetooth|hands-free|headset|airpods|buds|earbuds|wireless|bth|hfp|sco|jbl|sony|bose|boat|oneplus|realme|anker|soundcore/i.test(label);
+    }
+
+    // Request temporary mic permission if needed so browsers reveal Bluetooth & USB devices
+    async function scanMicrophonesWithPermission() {
+      clearError();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showError('Microphone access requires HTTPS (GitHub Pages) or localhost.');
+        return;
+      }
+
+      const origText = refreshBtn.textContent;
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = '⏳ Scanning...';
+
+      let tempStream = null;
+      try {
+        // Only open a temporary stream if we aren't already broadcasting
+        if (!mediaStream) {
+          addLog('Requesting mic permission to wake up & list Bluetooth devices...');
+          tempStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          // Wait briefly for OS Bluetooth HFP profile to register
+          await new Promise(r => setTimeout(r, 350));
+        }
+        await loadMicrophones(true);
+      } catch (err) {
+        showError('Could not scan microphones: ' + err.message);
+      } finally {
+        if (tempStream) {
+          tempStream.getTracks().forEach(t => t.stop());
+        }
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = origText;
+      }
+    }
+
+    async function loadMicrophones(verbose = false) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const audioInputs = devices.filter(d => d.kind === 'audioinput');
+        const prev = micSelect.value;
+
+        micSelect.innerHTML = '';
+        if (audioInputs.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'No microphones found — click Scan Mics';
+          micSelect.appendChild(opt);
+          return;
+        }
+
+        let hasLabels = false;
+        let btFound = false;
+
+        audioInputs.forEach((d, idx) => {
+          const opt = document.createElement('option');
+          opt.value = d.deviceId;
+          const rawLabel = d.label ? d.label.trim() : '';
+          if (rawLabel) hasLabels = true;
+
+          const isBt = rawLabel && isBluetoothName(rawLabel);
+          if (isBt) btFound = true;
+
+          if (rawLabel) {
+            opt.textContent = isBt ? `🎧 [BT] ${rawLabel}` : `🎙️ ${rawLabel}`;
+          } else {
+            opt.textContent = `Microphone ${idx + 1} (Click "Scan Mics" to reveal name)`;
+          }
+          micSelect.appendChild(opt);
+        });
+
+        if ([...micSelect.options].some(o => o.value === prev)) {
+          micSelect.value = prev;
+        }
+
+        if (verbose) {
+          addLog(`Detected ${audioInputs.length} microphone(s): ${audioInputs.map(d => d.label || 'Unnamed').join(' | ')}`);
+        }
+
+        if (!hasLabels) {
+          micHint.innerHTML = 'Browser hides Bluetooth mic names until permission is granted. Click <strong>🔍 Scan Mics</strong> to reveal all devices.';
+        } else if (btFound) {
+          micHint.innerHTML = '✅ Bluetooth microphone detected! Select the <strong>🎧 [BT]</strong> option above and click <strong>Start Broadcasting</strong>.';
+        } else {
+          micHint.innerHTML = 'Found ' + audioInputs.length + ' mic(s). If your Bluetooth headset is missing, open Windows/Mac <strong>Sound Settings → Input</strong> and make sure its <em>Hands-Free / Headset</em> mic is enabled, then click <strong>🔍 Scan Mics</strong>.';
+        }
+      } catch (err) {
+        showError('Could not list microphones: ' + err.message);
+      }
+    }
+
+    // Resilient getUserMedia: tries exact deviceId first, falls back to ideal (prevents Bluetooth OverconstrainedError)
+    async function acquireMicStream() {
+      const selectedId = micSelect.value;
+      const baseConstraints = {
+        echoCancellation: echoCancel.checked,
+        noiseSuppression: noiseSuppress.checked,
+        autoGainControl: autoGain.checked
+      };
+
+      if (selectedId && selectedId !== 'default') {
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            audio: { ...baseConstraints, deviceId: { exact: selectedId } },
+            video: false
+          });
+        } catch (err) {
+          addLog(`Exact mic constraint failed (${err.name}), retrying with flexible Bluetooth settings...`);
+          try {
+            return await navigator.mediaDevices.getUserMedia({
+              audio: { deviceId: { ideal: selectedId } },
+              video: false
+            });
+          } catch (err2) {
+            addLog(`Selected mic unavailable (${err2.name}), falling back to default mic.`);
+          }
+        }
+      }
+
+      return await navigator.mediaDevices.getUserMedia({
+        audio: baseConstraints,
+        video: false
+      });
+    }
+
     // ==================== BROADCAST (PC) ====================
     function generateRoomCode() {
       const num = Math.floor(1000 + Math.random() * 9000);
@@ -954,37 +1094,6 @@
 
     function updateListenerCount() {
       listenerCountEl.textContent = activeListeners.size;
-    }
-
-    async function loadMicrophones() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const audioInputs = devices.filter(d => d.kind === 'audioinput');
-        const prev = micSelect.value;
-
-        micSelect.innerHTML = '';
-        if (audioInputs.length === 0) {
-          const opt = document.createElement('option');
-          opt.value = '';
-          opt.textContent = 'No microphones found';
-          micSelect.appendChild(opt);
-          return;
-        }
-
-        audioInputs.forEach((d, idx) => {
-          const opt = document.createElement('option');
-          opt.value = d.deviceId;
-          opt.textContent = d.label || `Microphone ${idx + 1}`;
-          micSelect.appendChild(opt);
-        });
-
-        if ([...micSelect.options].some(o => o.value === prev)) {
-          micSelect.value = prev;
-        }
-      } catch (err) {
-        showError('Could not list microphones: ' + err.message);
-      }
     }
 
     function updateLocalMonitorGain() {
@@ -1013,20 +1122,18 @@
       addLog('Requesting microphone access...');
 
       try {
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            deviceId: micSelect.value ? { exact: micSelect.value } : undefined,
-            echoCancellation: echoCancel.checked,
-            noiseSuppression: noiseSuppress.checked,
-            autoGainControl: autoGain.checked
-          },
-          video: false
-        });
-        await loadMicrophones();
+        mediaStream = await acquireMicStream();
+        await loadMicrophones(true);
+
+        const track = mediaStream.getAudioTracks()[0];
+        const settings = track.getSettings ? track.getSettings() : {};
+        if (settings.deviceId && [...micSelect.options].some(o => o.value === settings.deviceId)) {
+          micSelect.value = settings.deviceId;
+        }
 
         startVisualizerForStream(mediaStream, true);
-        const track = mediaStream.getAudioTracks()[0];
         streamInfo.textContent = `Broadcasting: ${track.label || 'Microphone'}`;
+        addLog(`Active input track: ${track.label || 'Default Mic'} (${settings.sampleRate || 'auto'} Hz)`);
 
         currentRoomCode = generateRoomCode();
         const fullPeerId = ID_PREFIX + currentRoomCode.toLowerCase();
@@ -1057,7 +1164,6 @@
           }
         });
 
-        // Phone initiates a direct WebRTC audio call -> PC answers with live mic stream
         peer.on('call', (call) => {
           addLog(`Incoming phone listener (${call.peer.slice(0, 8)}...) — answering with mic stream.`);
           call.answer(mediaStream);
@@ -1150,7 +1256,7 @@
 
     startBroadcastBtn.addEventListener('click', startBroadcast);
     stopBroadcastBtn.addEventListener('click', stopBroadcast);
-    refreshBtn.addEventListener('click', loadMicrophones);
+    refreshBtn.addEventListener('click', scanMicrophonesWithPermission);
     localVolumeSlider.addEventListener('input', updateLocalMonitorGain);
     localMonitorToggle.addEventListener('change', updateLocalMonitorGain);
 
@@ -1158,15 +1264,7 @@
       el.addEventListener('change', async () => {
         if (!mediaStream || !peer) return;
         try {
-          const newStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              deviceId: micSelect.value ? { exact: micSelect.value } : undefined,
-              echoCancellation: echoCancel.checked,
-              noiseSuppression: noiseSuppress.checked,
-              autoGainControl: autoGain.checked
-            },
-            video: false
-          });
+          const newStream = await acquireMicStream();
           const newTrack = newStream.getAudioTracks()[0];
           activeListeners.forEach((call) => {
             if (call && call.peerConnection) {
@@ -1178,7 +1276,7 @@
           mediaStream = newStream;
           startVisualizerForStream(mediaStream, true);
           streamInfo.textContent = `Broadcasting: ${newTrack.label || 'Microphone'}`;
-          addLog('Switched active microphone smoothly.');
+          addLog(`Switched microphone to: ${newTrack.label || 'Default Mic'}`);
         } catch (err) {
           showError('Failed to switch microphone: ' + err.message);
         }
@@ -1186,7 +1284,6 @@
     });
 
     // ==================== LISTEN (PHONE) ====================
-    // Create a silent audio stream (no mic permission needed) so PeerJS negotiates cleanly on iOS/Android
     function createSilentStream() {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       dummyAudioCtx = new AudioContextClass();
@@ -1195,7 +1292,7 @@
       }
       const oscillator = dummyAudioCtx.createOscillator();
       const gain = dummyAudioCtx.createGain();
-      gain.gain.value = 0; // Completely silent
+      gain.gain.value = 0;
       const dst = dummyAudioCtx.createMediaStreamDestination();
       oscillator.connect(gain);
       gain.connect(dst);
@@ -1224,7 +1321,6 @@
       disconnectBtn.disabled = false;
       unmuteBtn.style.display = 'none';
 
-      // Create silent stream synchronously inside user tap to satisfy iOS Safari audio unlock
       let silentStream;
       try {
         silentStream = createSilentStream();
@@ -1240,7 +1336,6 @@
       addLog(`Connecting to PeerJS signaling server...`);
       peer = new Peer(peerConfig);
 
-      // Fail-safe timeout if firewall blocks ICE negotiation
       connectTimeout = setTimeout(() => {
         if (statusText.textContent !== 'Listening Live') {
           showError('Connection timed out. If your phone is on 4G/5G mobile data, connect both devices to the SAME Wi-Fi (or add a free TURN server in the Firewall Settings below).');
@@ -1369,11 +1464,18 @@
 
     // ==================== INIT ====================
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
-      navigator.mediaDevices.addEventListener('devicechange', loadMicrophones);
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        // Debounce to give Bluetooth HFP mic profile time to finish connecting
+        clearTimeout(deviceChangeTimer);
+        deviceChangeTimer = setTimeout(() => {
+          addLog('Audio device change detected — refreshing mic list...');
+          loadMicrophones(true);
+        }, 600);
+      });
     }
 
     clearCanvas();
-    loadMicrophones();
+    loadMicrophones(false);
 
     const params = new URLSearchParams(window.location.search);
     const roomParam = params.get('room');
