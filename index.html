@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Live Mic Audio Stream (PC → Phone)</title>
-  <!-- PeerJS for WebRTC peer-to-peer audio streaming -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- PeerJS 1.5.5 via cdnjs (fast & reliable on mobile networks) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
   <!-- QRCode.js for instant phone scanning -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
@@ -38,7 +38,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 18px;
+      padding: 16px;
     }
 
     .container {
@@ -47,7 +47,7 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 24px;
+      padding: 22px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
 
@@ -55,17 +55,17 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 18px;
-      gap: 12px;
+      margin-bottom: 16px;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
     h1 {
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       font-weight: 600;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     .status-badge {
@@ -115,7 +115,6 @@
       50% { opacity: 0.5; transform: scale(1.2); }
     }
 
-    /* Mode Switcher Tabs */
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -124,7 +123,7 @@
       padding: 6px;
       border-radius: 12px;
       border: 1px solid var(--border);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     .tab-btn {
@@ -132,8 +131,8 @@
       color: var(--muted);
       border: none;
       border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 0.92rem;
+      padding: 10px 10px;
+      font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s ease;
@@ -153,7 +152,7 @@
     }
 
     .section {
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     label {
@@ -170,9 +169,9 @@
       flex-wrap: wrap;
     }
 
-    select, input[type="text"] {
+    select, input[type="text"], input[type="url"] {
       flex: 1;
-      min-width: 180px;
+      min-width: 170px;
       background: var(--panel);
       color: var(--text);
       border: 1px solid var(--border);
@@ -182,7 +181,7 @@
       outline: none;
     }
 
-    select:focus, input[type="text"]:focus {
+    select:focus, input[type="text"]:focus, input[type="url"]:focus {
       border-color: var(--accent);
     }
 
@@ -227,6 +226,11 @@
       background: var(--danger-hover);
     }
 
+    .btn-success {
+      background: var(--success);
+      color: #052e16;
+    }
+
     .btn-secondary {
       background: #334155;
       color: var(--text);
@@ -236,14 +240,13 @@
       background: #475569;
     }
 
-    /* Room Share Box */
     .share-box {
       display: none;
       background: rgba(56, 189, 248, 0.08);
       border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 12px;
       padding: 16px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .share-grid {
@@ -264,11 +267,11 @@
 
     .share-details {
       flex: 1;
-      min-width: 220px;
+      min-width: 210px;
     }
 
     .room-code-display {
-      font-size: 1.5rem;
+      font-size: 1.55rem;
       font-weight: 700;
       letter-spacing: 2px;
       color: var(--accent);
@@ -286,7 +289,7 @@
       background: rgba(34, 197, 94, 0.15);
       color: var(--success);
       border: 1px solid rgba(34, 197, 94, 0.35);
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     .visualizer-box {
@@ -294,7 +297,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
-      margin-bottom: 18px;
+      margin-top: 16px;
     }
 
     .visualizer-header {
@@ -330,7 +333,7 @@
 
     canvas {
       width: 100%;
-      height: 120px;
+      height: 110px;
       display: block;
       border-radius: 8px;
     }
@@ -369,7 +372,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     @media (max-width: 540px) {
@@ -433,26 +436,58 @@
       min-width: 140px;
     }
 
+    #unmuteBtn {
+      display: none;
+      width: 100%;
+      margin-top: 10px;
+      padding: 12px;
+      font-size: 1rem;
+    }
+
     .error-box {
       display: none;
       margin-top: 14px;
       padding: 12px 14px;
       border-radius: 10px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
+      line-height: 1.45;
       background: rgba(239, 68, 68, 0.12);
       border: 1px solid rgba(239, 68, 68, 0.4);
       color: #fecaca;
     }
 
-    .notice {
-      margin-top: 16px;
-      padding: 12px 14px;
+    details {
+      margin-top: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
       border-radius: 10px;
+      padding: 10px 14px;
+    }
+
+    summary {
       font-size: 0.82rem;
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .log-box {
+      margin-top: 10px;
+      max-height: 130px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.74rem;
+      color: #cbd5e1;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    .turn-help {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 8px;
       line-height: 1.45;
-      background: rgba(245, 158, 11, 0.1);
-      border: 1px solid rgba(245, 158, 11, 0.3);
-      color: #fde68a;
     }
 
     audio#remoteAudio {
@@ -474,7 +509,7 @@
 
     <!-- Mode Tabs -->
     <div class="tabs">
-      <button id="tabBroadcast" class="tab-btn active">💻 Broadcast (Computer)</button>
+      <button id="tabBroadcast" class="tab-btn active">💻 Broadcast (PC)</button>
       <button id="tabListen" class="tab-btn">📱 Listen (Phone)</button>
     </div>
 
@@ -486,11 +521,10 @@
           <select id="micSelect">
             <option value="">Default Microphone</option>
           </select>
-          <button id="refreshBtn" class="btn-secondary" title="Refresh microphones">↻ Refresh</button>
+          <button id="refreshBtn" class="btn-secondary">↻ Refresh</button>
         </div>
       </div>
 
-      <!-- Shareable Room Code & QR -->
       <div id="shareBox" class="share-box">
         <div class="share-grid">
           <div id="qrCodeBox"></div>
@@ -498,7 +532,7 @@
             <div class="listener-pill">
               🎧 Connected Phones: <strong id="listenerCount">0</strong>
             </div>
-            <div style="font-size:0.8rem; color:var(--muted);">Room Code (enter on phone or scan QR):</div>
+            <div style="font-size:0.8rem; color:var(--muted);">Room Code (scan QR or type 4 digits on phone):</div>
             <div id="roomCodeDisplay" class="room-code-display">------</div>
             <div class="row">
               <button id="copyLinkBtn" class="btn-secondary" style="font-size:0.82rem; padding:8px 12px;">📋 Copy Phone Link</button>
@@ -548,26 +582,27 @@
     <!-- ==================== LISTEN PANEL ==================== -->
     <div id="listenPanel" class="tab-panel">
       <div class="section">
-        <label for="roomInput">Enter Room Code from Computer</label>
+        <label for="roomInput">Enter Room Code (e.g. 4829 or MIC-4829)</label>
         <div class="row">
-          <input type="text" id="roomInput" placeholder="e.g. MIC-4829" autocomplete="off" autocapitalize="characters" />
+          <input type="text" id="roomInput" placeholder="4829" autocomplete="off" autocapitalize="characters" />
           <button id="connectBtn" class="btn-primary">🎧 Connect & Listen</button>
           <button id="disconnectBtn" class="btn-danger" disabled>■ Disconnect</button>
         </div>
       </div>
 
-      <div class="control-card" style="margin-bottom:18px;">
+      <div class="control-card">
         <label for="remoteVolumeSlider">Phone Playback Volume</label>
         <div class="slider-row">
           <input type="range" id="remoteVolumeSlider" min="0" max="1" step="0.01" value="1" />
           <span id="remoteVolumeVal" style="font-size:0.84rem; min-width:36px; text-align:right;">100%</span>
         </div>
-        <audio id="remoteAudio" controls autoplay playsinline></audio>
+        <button id="unmuteBtn" class="btn-success">🔊 Tap to Play Audio</button>
+        <audio id="remoteAudio" controls playsinline></audio>
       </div>
     </div>
 
     <!-- ==================== SHARED VISUALIZER ==================== -->
-    <div class="visualizer-box" style="margin-top:18px;">
+    <div class="visualizer-box">
       <div class="visualizer-header">
         <span id="streamInfo">Not streaming</span>
         <div class="mode-toggle">
@@ -586,9 +621,26 @@
 
     <div id="errorBox" class="error-box"></div>
 
-    <div class="notice">
-      <strong>How to use on GitHub Pages:</strong> Open this page on your computer, click <em>Start Broadcasting</em>, then scan the QR code (or enter the Room Code) on your phone. Audio streams directly peer-to-peer over WebRTC.
-    </div>
+    <!-- Optional TURN Relay for 4G/5G Mobile Networks -->
+    <details id="turnDetails">
+      <summary>🌐 4G/5G Firewall Settings (Optional Free TURN Server)</summary>
+      <div style="margin-top:10px;">
+        <label for="turnApiInput">Metered Open Relay TURN Credentials URL (Optional)</label>
+        <div class="row">
+          <input type="url" id="turnApiInput" placeholder="https://yourapp.metered.live/api/v1/turn/credentials?apiKey=..." />
+          <button id="saveTurnBtn" class="btn-secondary" style="font-size:0.82rem;">Save</button>
+        </div>
+        <p class="turn-help">
+          Same Wi-Fi works automatically with no setup. If your phone is on <strong>4G/5G mobile data</strong> and fails to connect, get a free TURN credentials URL (20 GB/mo free) from <em>metered.ca/tools/openrelay</em> and paste it here on both devices.
+        </p>
+      </div>
+    </details>
+
+    <!-- Live Connection Diagnostics -->
+    <details id="logDetails">
+      <summary>🛠️ Connection Log (Tap to inspect status)</summary>
+      <div id="logBox" class="log-box">Ready.</div>
+    </details>
   </div>
 
   <script>
@@ -602,6 +654,8 @@
     const statusText = document.getElementById('statusText');
     const streamInfo = document.getElementById('streamInfo');
     const errorBox = document.getElementById('errorBox');
+    const logBox = document.getElementById('logBox');
+    const logDetails = document.getElementById('logDetails');
 
     const micSelect = document.getElementById('micSelect');
     const refreshBtn = document.getElementById('refreshBtn');
@@ -626,6 +680,10 @@
     const remoteVolumeSlider = document.getElementById('remoteVolumeSlider');
     const remoteVolumeVal = document.getElementById('remoteVolumeVal');
     const remoteAudio = document.getElementById('remoteAudio');
+    const unmuteBtn = document.getElementById('unmuteBtn');
+
+    const turnApiInput = document.getElementById('turnApiInput');
+    const saveTurnBtn = document.getElementById('saveTurnBtn');
 
     const canvas = document.getElementById('visualizer');
     const ctx = canvas.getContext('2d');
@@ -634,41 +692,52 @@
     const waveModeBtn = document.getElementById('waveModeBtn');
     const freqModeBtn = document.getElementById('freqModeBtn');
 
-    // PeerJS Configuration with public STUN servers for NAT traversal
-    const PEER_CONFIG = {
-      debug: 1,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' }
-        ]
-      }
-    };
-
-    const ID_PREFIX = 'livemic-ghp-';
+    const ID_PREFIX = 'livemic-ghp2-';
+    const DEFAULT_ICE_SERVERS = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' }
+    ];
 
     // State
     let activeTab = 'broadcast';
     let peer = null;
     let mediaStream = null;
+    let dummyAudioCtx = null;
     let audioCtx = null;
     let analyserNode = null;
     let localGainNode = null;
     let animationId = null;
     let visualMode = 'waveform';
+    let connectTimeout = null;
 
-    // Broadcaster state
     let currentRoomCode = '';
-    const activeListeners = new Map(); // peerId -> { conn, call }
-
-    // Listener state
-    let listenerConn = null;
+    const activeListeners = new Map(); // peerId -> MediaConnection
     let listenerCall = null;
+
+    // Load saved TURN URL if any
+    const savedTurnUrl = localStorage.getItem('livemic_turn_url') || '';
+    turnApiInput.value = savedTurnUrl;
+
+    saveTurnBtn.addEventListener('click', () => {
+      const val = turnApiInput.value.trim();
+      localStorage.setItem('livemic_turn_url', val);
+      addLog(val ? 'Saved custom TURN credentials URL.' : 'Cleared custom TURN URL.');
+      const orig = saveTurnBtn.textContent;
+      saveTurnBtn.textContent = '✅ Saved';
+      setTimeout(() => saveTurnBtn.textContent = orig, 1500);
+    });
+
+    function addLog(msg) {
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      logBox.textContent += `\n[${time}] ${msg}`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
 
     function showError(msg) {
       errorBox.textContent = msg;
       errorBox.style.display = 'block';
+      addLog('ERROR: ' + msg);
     }
 
     function clearError() {
@@ -681,6 +750,33 @@
       if (state === 'live') statusBadge.classList.add('live');
       if (state === 'connecting') statusBadge.classList.add('connecting');
       statusText.textContent = text;
+    }
+
+    async function buildPeerConfig() {
+      let iceServers = [...DEFAULT_ICE_SERVERS];
+      const turnUrl = turnApiInput.value.trim();
+      if (turnUrl) {
+        try {
+          addLog('Fetching TURN relay credentials...');
+          const res = await fetch(turnUrl);
+          if (res.ok) {
+            const customServers = await res.json();
+            if (Array.isArray(customServers) && customServers.length > 0) {
+              iceServers = [...customServers, ...DEFAULT_ICE_SERVERS];
+              addLog(`Loaded ${customServers.length} TURN/STUN servers.`);
+            }
+          }
+        } catch (err) {
+          addLog('TURN fetch failed, falling back to STUN: ' + err.message);
+        }
+      }
+      return {
+        debug: 1,
+        config: {
+          iceServers,
+          iceCandidatePoolSize: 4
+        }
+      };
     }
 
     function switchTab(tab) {
@@ -803,7 +899,7 @@
       } else {
         const freqData = new Uint8Array(analyserNode.frequencyBinCount);
         analyserNode.getByteFrequencyData(freqData);
-        const barCount = 56;
+        const barCount = 52;
         const step = Math.floor(freqData.length / barCount);
         const barWidth = (width / barCount) - 2;
 
@@ -836,10 +932,18 @@
       waveModeBtn.classList.remove('active');
     });
 
-    // ==================== BROADCAST (COMPUTER) ====================
+    // ==================== BROADCAST (PC) ====================
     function generateRoomCode() {
       const num = Math.floor(1000 + Math.random() * 9000);
       return `MIC-${num}`;
+    }
+
+    function normalizeRoomCode(input) {
+      let code = input.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (/^\d{4}$/.test(code)) {
+        code = 'MIC-' + code;
+      }
+      return code;
     }
 
     function getShareUrl(code) {
@@ -896,16 +1000,17 @@
       stopBroadcast();
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showError('Microphone access requires HTTPS (like GitHub Pages) or localhost.');
+        showError('Microphone access requires HTTPS (GitHub Pages) or localhost.');
         return;
       }
 
       if (typeof Peer === 'undefined') {
-        showError('PeerJS failed to load. Check your internet connection.');
+        showError('PeerJS library failed to load. Check your internet connection or disable ad-blockers.');
         return;
       }
 
       setStatus('connecting', 'Starting...');
+      addLog('Requesting microphone access...');
 
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -920,16 +1025,18 @@
         await loadMicrophones();
 
         startVisualizerForStream(mediaStream, true);
-
         const track = mediaStream.getAudioTracks()[0];
         streamInfo.textContent = `Broadcasting: ${track.label || 'Microphone'}`;
 
         currentRoomCode = generateRoomCode();
         const fullPeerId = ID_PREFIX + currentRoomCode.toLowerCase();
+        const peerConfig = await buildPeerConfig();
 
-        peer = new Peer(fullPeerId, PEER_CONFIG);
+        addLog(`Registering Room ${currentRoomCode} on PeerJS server...`);
+        peer = new Peer(fullPeerId, peerConfig);
 
         peer.on('open', () => {
+          addLog(`Room ${currentRoomCode} is LIVE and waiting for phones.`);
           setStatus('live', 'Broadcasting');
           startBroadcastBtn.disabled = true;
           stopBroadcastBtn.disabled = false;
@@ -937,7 +1044,6 @@
           roomCodeDisplay.textContent = currentRoomCode;
           shareBox.style.display = 'block';
 
-          // Render QR code
           qrCodeBox.innerHTML = '';
           if (typeof QRCode !== 'undefined') {
             new QRCode(qrCodeBox, {
@@ -951,42 +1057,54 @@
           }
         });
 
-        // When a phone connects via data channel, immediately send it our live mic stream
-        peer.on('connection', (conn) => {
-          conn.on('open', () => {
-            if (!mediaStream) return;
-            const call = peer.call(conn.peer, mediaStream);
-            activeListeners.set(conn.peer, { conn, call });
-            updateListenerCount();
+        // Phone initiates a direct WebRTC audio call -> PC answers with live mic stream
+        peer.on('call', (call) => {
+          addLog(`Incoming phone listener (${call.peer.slice(0, 8)}...) — answering with mic stream.`);
+          call.answer(mediaStream);
+          activeListeners.set(call.peer, call);
+          updateListenerCount();
 
-            const cleanup = () => {
-              activeListeners.delete(conn.peer);
+          const cleanup = () => {
+            if (activeListeners.has(call.peer)) {
+              activeListeners.delete(call.peer);
               updateListenerCount();
-            };
-
-            conn.on('close', cleanup);
-            conn.on('error', cleanup);
-            if (call) {
-              call.on('close', cleanup);
-              call.on('error', cleanup);
+              addLog(`Phone disconnected (${call.peer.slice(0, 8)}...).`);
             }
+          };
+
+          call.on('close', cleanup);
+          call.on('error', (err) => {
+            addLog('Listener call error: ' + err.message);
+            cleanup();
           });
+
+          if (call.peerConnection) {
+            call.peerConnection.oniceconnectionstatechange = () => {
+              const st = call.peerConnection.iceConnectionState;
+              addLog(`Phone ICE state: ${st}`);
+              if (st === 'failed' || st === 'closed' || st === 'disconnected') {
+                setTimeout(() => {
+                  if (call.peerConnection && (call.peerConnection.iceConnectionState === 'failed' || call.peerConnection.iceConnectionState === 'closed')) {
+                    cleanup();
+                  }
+                }, 4000);
+              }
+            };
+          }
         });
 
         peer.on('error', (err) => {
           showError('Signaling error: ' + err.message);
-          if (err.type === 'unavailable-id') {
-            stopBroadcast();
-          }
+          if (err.type === 'unavailable-id') stopBroadcast();
         });
 
         peer.on('disconnected', () => {
           if (peer && !peer.destroyed) {
+            addLog('Signaling disconnected, reconnecting...');
             setStatus('connecting', 'Reconnecting...');
             peer.reconnect();
           }
         });
-
       } catch (err) {
         showError('Could not access microphone: ' + err.message);
         stopBroadcast();
@@ -994,9 +1112,8 @@
     }
 
     function stopBroadcast() {
-      activeListeners.forEach(({ conn, call }) => {
-        try { if (call) call.close(); } catch {}
-        try { if (conn) conn.close(); } catch {}
+      activeListeners.forEach((call) => {
+        try { call.close(); } catch {}
       });
       activeListeners.clear();
       updateListenerCount();
@@ -1037,7 +1154,6 @@
     localVolumeSlider.addEventListener('input', updateLocalMonitorGain);
     localMonitorToggle.addEventListener('change', updateLocalMonitorGain);
 
-    // If mic settings change mid-broadcast, replace the live audio track seamlessly
     [micSelect, echoCancel, noiseSuppress, autoGain].forEach(el => {
       el.addEventListener('change', async () => {
         if (!mediaStream || !peer) return;
@@ -1052,8 +1168,7 @@
             video: false
           });
           const newTrack = newStream.getAudioTracks()[0];
-          // Replace track for all connected phones
-          activeListeners.forEach(({ call }) => {
+          activeListeners.forEach((call) => {
             if (call && call.peerConnection) {
               const sender = call.peerConnection.getSenders().find(s => s.track && s.track.kind === 'audio');
               if (sender) sender.replaceTrack(newTrack);
@@ -1063,6 +1178,7 @@
           mediaStream = newStream;
           startVisualizerForStream(mediaStream, true);
           streamInfo.textContent = `Broadcasting: ${newTrack.label || 'Microphone'}`;
+          addLog('Switched active microphone smoothly.');
         } catch (err) {
           showError('Failed to switch microphone: ' + err.message);
         }
@@ -1070,60 +1186,112 @@
     });
 
     // ==================== LISTEN (PHONE) ====================
-    function connectListener() {
+    // Create a silent audio stream (no mic permission needed) so PeerJS negotiates cleanly on iOS/Android
+    function createSilentStream() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      dummyAudioCtx = new AudioContextClass();
+      if (dummyAudioCtx.state === 'suspended') {
+        dummyAudioCtx.resume().catch(() => {});
+      }
+      const oscillator = dummyAudioCtx.createOscillator();
+      const gain = dummyAudioCtx.createGain();
+      gain.gain.value = 0; // Completely silent
+      const dst = dummyAudioCtx.createMediaStreamDestination();
+      oscillator.connect(gain);
+      gain.connect(dst);
+      oscillator.start();
+      return dst.stream;
+    }
+
+    async function connectListener() {
       clearError();
       disconnectListener();
 
-      const rawCode = roomInput.value.trim().toUpperCase();
+      const rawCode = normalizeRoomCode(roomInput.value);
       if (!rawCode) {
-        showError('Please enter the Room Code shown on your computer.');
+        showError('Please enter the 4-digit Room Code shown on your computer.');
         return;
       }
+      roomInput.value = rawCode;
 
       if (typeof Peer === 'undefined') {
-        showError('PeerJS failed to load. Check your internet connection.');
+        showError('PeerJS library failed to load. Check your internet connection or disable ad-blockers.');
         return;
       }
 
       setStatus('connecting', 'Connecting...');
       connectBtn.disabled = true;
       disconnectBtn.disabled = false;
+      unmuteBtn.style.display = 'none';
 
-      // Unlock mobile audio element inside user click gesture
-      remoteAudio.volume = parseFloat(remoteVolumeSlider.value);
-      remoteAudio.play().catch(() => {});
+      // Create silent stream synchronously inside user tap to satisfy iOS Safari audio unlock
+      let silentStream;
+      try {
+        silentStream = createSilentStream();
+      } catch (err) {
+        showError('Could not initialize mobile audio engine: ' + err.message);
+        disconnectListener();
+        return;
+      }
 
       const targetPeerId = ID_PREFIX + rawCode.toLowerCase();
-      peer = new Peer(PEER_CONFIG);
+      const peerConfig = await buildPeerConfig();
 
-      peer.on('open', () => {
-        // Connect via data channel to ask broadcaster to call us with audio
-        listenerConn = peer.connect(targetPeerId, { reliable: true });
+      addLog(`Connecting to PeerJS signaling server...`);
+      peer = new Peer(peerConfig);
 
-        listenerConn.on('close', () => {
-          showError('Broadcaster stopped the stream or disconnected.');
+      // Fail-safe timeout if firewall blocks ICE negotiation
+      connectTimeout = setTimeout(() => {
+        if (statusText.textContent !== 'Listening Live') {
+          showError('Connection timed out. If your phone is on 4G/5G mobile data, connect both devices to the SAME Wi-Fi (or add a free TURN server in the Firewall Settings below).');
+          logDetails.open = true;
           disconnectListener();
-        });
+        }
+      }, 18000);
 
-        listenerConn.on('error', (err) => {
-          showError('Connection error: ' + err.message);
+      peer.on('open', (myId) => {
+        addLog(`Signaling ready (${myId.slice(0, 8)}). Calling Room ${rawCode}...`);
+        listenerCall = peer.call(targetPeerId, silentStream);
+
+        if (!listenerCall) {
+          showError('Could not initiate call to room.');
           disconnectListener();
-        });
-      });
+          return;
+        }
 
-      // Receive the one-way audio call from the computer (no mic permission needed!)
-      peer.on('call', (call) => {
-        listenerCall = call;
-        call.answer(); // Receive-only
+        if (listenerCall.peerConnection) {
+          listenerCall.peerConnection.oniceconnectionstatechange = () => {
+            const st = listenerCall.peerConnection.iceConnectionState;
+            addLog(`WebRTC ICE state: ${st}`);
+            if (st === 'failed') {
+              showError('Network firewall blocked the direct audio link (ICE failed). Connect PC and phone to the same Wi-Fi, or add a free TURN server below.');
+              logDetails.open = true;
+              disconnectListener();
+            }
+          };
+        }
 
-        call.on('stream', (remoteStream) => {
+        listenerCall.on('stream', (remoteStream) => {
+          if (connectTimeout) {
+            clearTimeout(connectTimeout);
+            connectTimeout = null;
+          }
+          addLog('Audio stream received! Starting playback...');
+
           remoteAudio.srcObject = remoteStream;
           remoteAudio.volume = parseFloat(remoteVolumeSlider.value);
-          remoteAudio.play().catch(() => {
-            showError('Tap the Play button on the audio player above to hear the stream.');
-          });
 
-          // Visualize remote stream (do not double-route to AudioContext destination)
+          const playPromise = remoteAudio.play();
+          if (playPromise !== undefined) {
+            playPromise.then(() => {
+              unmuteBtn.style.display = 'none';
+              addLog('Playback active.');
+            }).catch(() => {
+              addLog('Autoplay blocked by mobile browser — showing Play button.');
+              unmuteBtn.style.display = 'inline-flex';
+            });
+          }
+
           try {
             startVisualizerForStream(remoteStream, false);
           } catch {}
@@ -1132,47 +1300,63 @@
           streamInfo.textContent = `Connected to Room: ${rawCode}`;
         });
 
-        call.on('close', () => {
+        listenerCall.on('close', () => {
+          addLog('Stream ended by broadcaster.');
           disconnectListener();
         });
 
-        call.on('error', (err) => {
-          showError('Audio stream error: ' + err.message);
+        listenerCall.on('error', (err) => {
+          showError('Stream error: ' + err.message);
           disconnectListener();
         });
       });
 
       peer.on('error', (err) => {
         if (err.type === 'peer-unavailable') {
-          showError(`Room "${rawCode}" not found. Make sure your computer is actively broadcasting.`);
+          showError(`Room "${rawCode}" not found. Make sure your computer shows a green "Broadcasting" badge.`);
         } else {
-          showError('Connection failed: ' + err.message);
+          showError('Connection error: ' + err.message);
         }
         disconnectListener();
       });
     }
 
     function disconnectListener() {
+      if (connectTimeout) {
+        clearTimeout(connectTimeout);
+        connectTimeout = null;
+      }
       if (listenerCall) {
         try { listenerCall.close(); } catch {}
         listenerCall = null;
-      }
-      if (listenerConn) {
-        try { listenerConn.close(); } catch {}
-        listenerConn = null;
       }
       if (peer) {
         try { peer.destroy(); } catch {}
         peer = null;
       }
+      if (dummyAudioCtx) {
+        dummyAudioCtx.close().catch(() => {});
+        dummyAudioCtx = null;
+      }
 
       remoteAudio.srcObject = null;
+      unmuteBtn.style.display = 'none';
       stopVisualizer();
       streamInfo.textContent = 'Not streaming';
       connectBtn.disabled = false;
       disconnectBtn.disabled = true;
       setStatus('idle', 'Idle');
     }
+
+    unmuteBtn.addEventListener('click', () => {
+      remoteAudio.volume = parseFloat(remoteVolumeSlider.value);
+      remoteAudio.play().then(() => {
+        unmuteBtn.style.display = 'none';
+        addLog('Audio playback started manually.');
+      }).catch((err) => {
+        showError('Could not start audio: ' + err.message);
+      });
+    });
 
     connectBtn.addEventListener('click', connectListener);
     disconnectBtn.addEventListener('click', disconnectListener);
@@ -1191,12 +1375,11 @@
     clearCanvas();
     loadMicrophones();
 
-    // Auto-switch to Listen tab if opened via QR code / ?room= link
     const params = new URLSearchParams(window.location.search);
     const roomParam = params.get('room');
     if (roomParam) {
       switchTab('listen');
-      roomInput.value = roomParam.toUpperCase();
+      roomInput.value = normalizeRoomCode(roomParam);
     }
   </script>
 </body>
